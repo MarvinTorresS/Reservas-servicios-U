@@ -3,26 +3,31 @@ package jchat;
 import java.io.*;
 import java.net.*;
 import java.util.*;
-import java.util.concurrent.*;
 
 public class Servidor {
 
-    // ── Recursos compartidos del sistema (R1 → R5) ──
-    public static final Calendario calendario = new Calendario();
-    public static final RecursoAuditorio recursos = new RecursoAuditorio(200); // aforo máximo
-    public static final ColaTTL colaTTL = new ColaTTL();
-    public static final Bitacora bitacora = new Bitacora();
+    // ── Gestor central de sincronización (fuente única de locks) ──
+    // Parámetros: aforo=200, proyectores=3, micrófonos=5, sonido=2
+    public static final GestorSincronizacion gestor =
+        new GestorSincronizacion(200, 3, 5, 2);
 
-    // Lista de clientes conectados
+    // ── Recursos compartidos del sistema (R1 → R5) ────────────────
+    public static final Calendario      calendario = new Calendario(gestor);
+    public static final RecursoAuditorio recursos  = new RecursoAuditorio(gestor);
+    public static final ColaTTL         colaTTL    = new ColaTTL(gestor);
+    public static final Bitacora        bitacora   = new Bitacora(gestor);
+
+    // ── Lista de clientes conectados ───────────────────────────────
     public static final List<HiloReserva> clientesConectados =
         Collections.synchronizedList(new ArrayList<>());
 
     public static void main(String[] args) {
         try (ServerSocket serverSocket = new ServerSocket(8000)) {
             System.out.println("[SERVIDOR] Auditorio en línea - Puerto 8000");
+            System.out.println("[SERVIDOR] Recursos: " + gestor);
 
             // Arrancar hilo de expiración TTL (demonio)
-            HiloTTL hiloTTL = new HiloTTL(calendario, recursos, colaTTL, bitacora);
+            HiloTTL hiloTTL = new HiloTTL(calendario, recursos, colaTTL, bitacora, gestor);
             hiloTTL.setDaemon(true);
             hiloTTL.start();
 
@@ -35,14 +40,13 @@ public class Servidor {
                 Socket clienteSocket = serverSocket.accept();
                 DataInputStream entrada = new DataInputStream(
                     new BufferedInputStream(clienteSocket.getInputStream()));
-                String idCliente = entrada.readUTF(); // primer mensaje = identificación
+                String idCliente = entrada.readUTF();
 
                 System.out.println("[SERVIDOR] Cliente conectado: " + idCliente);
 
-                // Un hilo por cliente — patrón del jchat conservado
                 HiloReserva hilo = new HiloReserva(
                     clienteSocket, idCliente,
-                    calendario, recursos, colaTTL, bitacora
+                    calendario, recursos, colaTTL, bitacora, gestor
                 );
                 clientesConectados.add(hilo);
                 hilo.start();
