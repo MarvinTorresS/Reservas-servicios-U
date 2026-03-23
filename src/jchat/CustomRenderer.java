@@ -1,41 +1,58 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package jchat;
 
-import java.awt.Color;
-import java.awt.Component;
-import java.util.Vector;
+/**
+ * CUSTOMRENDERER - Renderizador de celdas del tablero del servidor
+ *
+ * Colorea cada número según si fue cantado o no.
+ * Usado en la tabla principal del FrmServidor (tablero 1-75).
+ */
+
+import java.awt.*;
+import java.util.Set;
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
 
-class CustomRenderer extends DefaultTableCellRenderer {
+public class CustomRenderer extends DefaultTableCellRenderer {
 
-    int nr;
-    Vector nb;
+    private static final Color COLOR_CANTADO = new Color(52,  152, 219); // Azul
+    private static final Color COLOR_ULTIMO  = new Color(231, 76,  60);  // Rojo
+    private static final Color COLOR_NORMAL  = new Color(236, 240, 241); // Gris
 
-    public CustomRenderer(int nr, Vector nb) {
+    private final int ultimoNumero;
+    private final Set<Integer> cantados;
 
-        this.nr = nr;
-        this.nb = nb;
+    public CustomRenderer(int ultimoNumero, Set<Integer> cantados) {
+        this.ultimoNumero = ultimoNumero;
+        this.cantados     = cantados;
     }
 
-    public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-        Component c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+    @Override
+    public Component getTableCellRendererComponent(JTable table, Object value,
+            boolean isSelected, boolean hasFocus, int row, int col) {
 
-        String data = table.getValueAt(row, column).toString();
-        int val = Integer.parseInt(data);
+        super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, col);
+        setHorizontalAlignment(SwingConstants.CENTER);
 
-        if (val == this.nr) {
-            c.setBackground(Color.gray);
-        } else if (nb.contains(val)) {
-            c.setBackground(Color.gray);
-        } else {
-
-            c.setBackground(table.getBackground());
+        if (value != null) {
+            try {
+                int num = Integer.parseInt(value.toString());
+                if (num == ultimoNumero) {
+                    setBackground(COLOR_ULTIMO);
+                    setForeground(Color.WHITE);
+                    setFont(getFont().deriveFont(Font.BOLD));
+                } else if (cantados.contains(num)) {
+                    setBackground(COLOR_CANTADO);
+                    setForeground(Color.WHITE);
+                    setFont(getFont().deriveFont(Font.BOLD));
+                } else {
+                    setBackground(COLOR_NORMAL);
+                    setForeground(new Color(52, 73, 94));
+                    setFont(getFont().deriveFont(Font.PLAIN));
+                }
+            } catch (NumberFormatException e) {
+                setBackground(COLOR_NORMAL);
+            }
         }
-
-        return c;
+        return this;
     }
 }

@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
- */
 package jchat;
 
 import java.io.IOException;
@@ -15,7 +11,13 @@ import java.util.logging.Logger;
  * @author pablonoguera
  */
 public class FrmServidor extends javax.swing.JFrame {
-
+    
+    // ── NUEVO: variables de control del sorteo ──
+    private javax.swing.Timer timerSorteo;
+    private static final int INTERVALO_MS = 3000;
+    private static final java.awt.Color COLOR_CANTADO = new java.awt.Color(52, 152, 219);
+    private static final java.awt.Color COLOR_NORMAL  = new java.awt.Color(236, 240, 241);
+    private static final java.awt.Color COLOR_ULTIMO  = new java.awt.Color(231, 76,  60);
     Vector nb = new Vector(75);
     boolean continuar = true;
 
@@ -24,6 +26,8 @@ public class FrmServidor extends javax.swing.JFrame {
      */
     public FrmServidor() {
         initComponents();
+        configurarTabla();
+        setLocationRelativeTo(null);
     }
 
     /**
@@ -155,66 +159,107 @@ public class FrmServidor extends javax.swing.JFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnIniciarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnIniciarActionPerformed
-
-        int nr = (int) (Math.random() * 76);
-        if (!nb.contains(nr) && nr > 0) {
-            nb.add(nr);
-            try {
-
-                if (continuar) {
-                    broadcast(String.valueOf(nr));
-                    System.out.println(nr);
-                    lblNumero.setText(String.valueOf(nr));
-                    lblNumero.repaint();
-                    if (nr > 0 && nr < 16) {
-                        tbBingo.getColumnModel().getColumn(0).setCellRenderer(new CustomRenderer(nr, nb));
-                    }
-                    if (nr > 15 && nr < 31) {
-                        tbBingo.getColumnModel().getColumn(1).setCellRenderer(new CustomRenderer(nr, nb));
-                    }
-                    if (nr > 30 && nr < 46) {
-                        tbBingo.getColumnModel().getColumn(2).setCellRenderer(new CustomRenderer(nr, nb));
-                    }
-                    if (nr > 45 && nr < 61) {
-                        tbBingo.getColumnModel().getColumn(3).setCellRenderer(new CustomRenderer(nr, nb));
-                    }
-                    if (60 > 0 && nr < 76) {
-                        tbBingo.getColumnModel().getColumn(4).setCellRenderer(new CustomRenderer(nr, nb));
-                    }
-
-                    tbBingo.repaint();
-                    Thread.sleep(1000);
-                }
-
-            } catch (Exception ex) {
-                System.out.println("ex: " + ex.getMessage());
-            }
-
-        }
-
-
+        iniciarSorteo();
     }//GEN-LAST:event_btnIniciarActionPerformed
 
     private void btnTerinarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnTerinarActionPerformed
-        continuar = false;
+        detenerSorteo();
     }//GEN-LAST:event_btnTerinarActionPerformed
 
     private void btnContinuarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnContinuarActionPerformed
-        continuar = true;
+         iniciarSorteo();
     }//GEN-LAST:event_btnContinuarActionPerformed
-    public void broadcast(String mensaje) {
-        synchronized (Servidor.usuarios) {
-            Enumeration e = Servidor.usuarios.elements();
-            while (e.hasMoreElements()) {
-                Usuario user = (Usuario) e.nextElement();
-                Flujo f = (Flujo) user.getFlujo();
-                try {
-                    synchronized (f.FlujoEscritura) {
-                        f.FlujoEscritura.writeUTF(mensaje);
-                        f.FlujoEscritura.flush();
+    
+    // ── NUEVOS MÉTODOS ──
+
+    private void configurarTabla() {
+        Object[][] datos = new Object[15][5];
+        for (int fila = 0; fila < 15; fila++) {
+            datos[fila][0] = fila + 1;
+            datos[fila][1] = fila + 16;
+            datos[fila][2] = fila + 31;
+            datos[fila][3] = fila + 46;
+            datos[fila][4] = fila + 61;
+        }
+        javax.swing.table.DefaultTableModel model = new javax.swing.table.DefaultTableModel(
+            datos, new String[]{"B","I","N","G","O"}) {
+            @Override public boolean isCellEditable(int r, int c) { return false; }
+        };
+        tbBingo.setModel(model);
+        tbBingo.setRowHeight(24);
+
+        javax.swing.table.DefaultTableCellRenderer renderer = new javax.swing.table.DefaultTableCellRenderer() {
+            @Override
+            public java.awt.Component getTableCellRendererComponent(javax.swing.JTable table,
+                    Object value, boolean isSelected, boolean hasFocus, int row, int col) {
+                super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, col);
+                setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+                if (value != null) {
+                    int num = (int) value;
+                    boolean esUltimo = !Servidor.numerosCantados.isEmpty() &&
+                        Servidor.numerosCantados.stream().reduce((a,b)->b).orElse(-1) == num;
+                    if (esUltimo) {
+                        setBackground(COLOR_ULTIMO); setForeground(java.awt.Color.WHITE);
+                    } else if (Servidor.numerosCantados.contains(num)) {
+                        setBackground(COLOR_CANTADO); setForeground(java.awt.Color.WHITE);
+                    } else {
+                        setBackground(COLOR_NORMAL); setForeground(new java.awt.Color(52,73,94));
                     }
-                } catch (IOException ioe) {
-                    System.out.println("Error: " + ioe);
+                }
+                return this;
+            }
+        };
+        for (int c = 0; c < 5; c++)
+            tbBingo.getColumnModel().getColumn(c).setCellRenderer(renderer);
+    }
+
+    private void iniciarSorteo() {
+        if (timerSorteo != null && timerSorteo.isRunning()) return;
+        Servidor.partidaActiva = true;
+        btnIniciar.setEnabled(false);
+        btnTerinar.setEnabled(true);
+        timerSorteo = new javax.swing.Timer(INTERVALO_MS, e -> sortearNumero());
+        timerSorteo.start();
+        sortearNumero();
+    }
+
+    private void detenerSorteo() {
+        if (timerSorteo != null) timerSorteo.stop();
+        Servidor.partidaActiva = false;
+        btnIniciar.setEnabled(true);
+        btnTerinar.setEnabled(false);
+    }
+
+    private void sortearNumero() {
+        if (Servidor.hayGanador) { detenerSorteo(); return; }
+        int numero = Servidor.siguienteNumero();
+        if (numero == -1) { detenerSorteo(); return; }
+        String letra = letraDeNumero(numero);
+        lblNumero.setText(letra + "-" + numero);
+        tbBingo.repaint();
+        broadcastATodos("NUMERO:" + numero);
+        System.out.println("[SORTEO] " + letra + "-" + numero);
+    }
+
+    private String letraDeNumero(int n) {
+        if (n <= 15) return "B";
+        if (n <= 30) return "I";
+        if (n <= 45) return "N";
+        if (n <= 60) return "G";
+        return "O";
+    }
+
+    public void broadcastATodos(String mensaje) {
+        synchronized (Servidor.usuarios) {
+            for (Usuario u : Servidor.usuarios) {
+                Flujo f = u.getFlujo();
+                try {
+                    synchronized (f.flujoEscritura) {
+                        f.flujoEscritura.writeUTF(mensaje);
+                        f.flujoEscritura.flush();
+                    }
+                } catch (java.io.IOException e) {
+                    System.out.println("[ERROR] Broadcast: " + e.getMessage());
                 }
             }
         }
@@ -249,6 +294,7 @@ public class FrmServidor extends javax.swing.JFrame {
 
         /* Create and display the form */
         java.awt.EventQueue.invokeLater(new Runnable() {
+            @Override
             public void run() {
                 new FrmServidor().setVisible(true);
             }

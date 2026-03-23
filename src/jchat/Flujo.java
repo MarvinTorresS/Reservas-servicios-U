@@ -1,162 +1,167 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package jchat;
 
 /**
+ * FLUJO - Hilo de comunicación por cliente
  *
- * @author pablonoguera
+ * Cada instancia maneja la conexión con UN cliente específico.
+ * Interpreta el protocolo de mensajes y delega lógica al Servidor.
+ *
+ * Protocolo entrante (Cliente → Servidor):
+ *   "PEDIR_CARTON"    → Reenvía el cartón (ya fue enviado al conectar)
+ *   "BINGO:<nombre>"  → Verifica si ese usuario ganó
+ *   Cualquier otro    → Reenvía como mensaje de chat a todos
+ *
+ * NOTA DE SINCRONIZACIÓN:
+ *   El cartón se envía automáticamente al conectarse (en run()) para garantizar
+ *   que el cliente lo tenga antes de que comiencen a llegar números sorteados.
+ *   PEDIR_CARTON queda como respaldo por si el cliente necesita re-solicitarlo.
  */
-import claseshijas.Estudiante;
-import java.net.*;
+
 import java.io.*;
-import java.util.*;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.net.*;
+import java.util.logging.*;
 
 public class Flujo extends Thread {
 
-    Socket nsfd;
-    DataInputStream FlujoLectura;
-    DataOutputStream FlujoEscritura;
-    String nombre;
-    int[][] carton;
+    private final Socket socket;
+    private final String nombre;
+    private final int[][] carton;
 
-    public Flujo(Socket sfd, String nombre, int[][] carton) {
-        this.carton = carton;
+    DataInputStream flujoLectura;
+    DataOutputStream flujoEscritura;
 
+    public Flujo(Socket socket, String nombre, int[][] carton) {
+        this.socket = socket;
         this.nombre = nombre;
-        nsfd = sfd;
+        this.carton = carton;
         try {
-            FlujoLectura = new DataInputStream(new BufferedInputStream(sfd.getInputStream()));
-            FlujoEscritura = new DataOutputStream(new BufferedOutputStream(sfd.getOutputStream()));
-        } catch (IOException ioe) {
-            System.out.println("IOException(Flujo): " + ioe);
+            flujoLectura  = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+            flujoEscritura = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
+        } catch (IOException e) {
+            System.out.println("[ERROR] Flujo constructor: " + e.getMessage());
         }
     }
 
+    @Override
     public void run() {
+        // Registrar usuario
+        Servidor.usuarios.add(new Usuario(this, nombre, carton));
+        broadcast("MSG:" + nombre + " se ha unido a la partida.");
+        System.out.println("[FLUJO] " + nombre + " conectado. Usuarios: " + Servidor.usuarios.size());
 
-        Servidor.usuarios.add(new Usuario(this, this.nombre, this.carton));
-        broadcast(nombre + " se ha conectado");
+        // Enviar cartón INMEDIATAMENTE al conectarse (sincronización garantizada)
+        // Así el cliente tiene su cartón antes de recibir cualquier NUMERO:
+        enviarCartonAlCliente();
+
+        // Si ya hay números cantados (cliente se une en partida en curso),
+        // enviarlos todos para que pueda ponerse al día
+        if (!Servidor.numerosCantados.isEmpty()) {
+            for (int n : Servidor.numerosCantados) {
+                try {
+                    synchronized (flujoEscritura) {
+                        flujoEscritura.writeUTF("NUMERO:" + n);
+                        flujoEscritura.flush();
+                    }
+                } catch (IOException e) {
+                    System.out.println("[ERROR] Reenvío de historial a " + nombre + ": " + e.getMessage());
+                }
+            }
+            System.out.println("[FLUJO] Historial de " + Servidor.numerosCantados.size() + " números enviado a " + nombre);
+        }
 
         while (true) {
             try {
-                String linea = FlujoLectura.readUTF();
-                if (!linea.equals("")) {
-                    linea = nombre + "> " + linea;
-                    broadcast(linea);
+                String mensaje = flujoLectura.readUTF().trim();
+                if (mensaje.isEmpty()) continue;
+
+                if (mensaje.equals("PEDIR_CARTON")) {
+                    // ── Protocolo: cliente solicita su cartón ──
+                    enviarCartonAlCliente();
+
+                } else if (mensaje.startsWith("BINGO:")) {
+                    // ── Protocolo: cliente declara BINGO ──
+                    String solicitante = mensaje.substring(6).trim();
+                    procesarDeclaracionBingo(solicitante);
+
+                } else {
+                    // ── Mensaje de chat normal ──
+                    broadcast("MSG:" + nombre + "> " + mensaje);
                 }
 
-                if (linea.contains("carton")) {
-                    sendCarton(this.nombre);
-                }
-
-                if (isNumeric(linea)) {
-                   boolean finalizar = comprobarCartones(Integer.parseInt(linea));
-                    if (finalizar) {
-                        terminarBingo();
-                    }
-                }
-
-            } catch (IOException ioe) {
-                Servidor.usuarios.removeElement(this);
-                broadcast(nombre + "> se ha desconectado");
+            } catch (IOException e) {
+                // Cliente desconectado
+                Servidor.usuarios.removeIf(u -> u.getNombre().equals(nombre));
+                broadcast("MSG:" + nombre + " se ha desconectado.");
+                System.out.println("[FLUJO] " + nombre + " desconectado.");
                 break;
             }
         }
     }
 
-    public static boolean isNumeric(String strNum) {
-        if (strNum == null) {
-            return false;
-        }
+    /**
+     * Envía el cartón de este cliente serializado.
+     * Formato: "CARTON:n,n,n,n,n|n,n,n,n,n|..."
+     */
+    private void enviarCartonAlCliente() {
         try {
-            double d = Double.parseDouble(strNum);
-        } catch (NumberFormatException nfe) {
-            return false;
+            String datos = Servidor.serializarCarton(this.carton);
+            synchronized (flujoEscritura) {
+                flujoEscritura.writeUTF(datos);
+                flujoEscritura.flush();
+            }
+            System.out.println("[FLUJO] Cartón enviado a " + nombre);
+        } catch (IOException e) {
+            System.out.println("[ERROR] Enviar cartón a " + nombre + ": " + e.getMessage());
         }
-        return true;
     }
 
+    /**
+     * Verifica centralizadamente si el usuario que declara BINGO realmente ganó.
+     */
+    private void procesarDeclaracionBingo(String nombreJugador) {
+        if (Servidor.hayGanador) return; // Ya hubo ganador
+
+        for (Usuario u : Servidor.usuarios) {
+            if (u.getNombre().equals(nombreJugador)) {
+                boolean esValido = Servidor.verificarBingo(u.getCarton(), Servidor.numerosCantados);
+                if (esValido) {
+                    Servidor.hayGanador = true;
+                    broadcast("GANADOR:" + nombreJugador);
+                    System.out.println("[BINGO] ¡Ganador verificado: " + nombreJugador + "!");
+                } else {
+                    try {
+                        synchronized (flujoEscritura) {
+                            flujoEscritura.writeUTF("MSG:Tu BINGO no es válido todavía. ¡Sigue jugando!");
+                            flujoEscritura.flush();
+                        }
+                    } catch (IOException e) {
+                        System.out.println("[ERROR] Notificar BINGO inválido: " + e.getMessage());
+                    }
+                }
+                return;
+            }
+        }
+    }
+
+    /**
+     * Transmite un mensaje a TODOS los clientes conectados.
+     */
     public void broadcast(String mensaje) {
         synchronized (Servidor.usuarios) {
-            Enumeration e = Servidor.usuarios.elements();
-            while (e.hasMoreElements()) {
-                Usuario user = (Usuario) e.nextElement();
-                Flujo f = (Flujo) user.getFlujo();
+            for (Usuario u : Servidor.usuarios) {
+                Flujo f = u.getFlujo();
                 try {
-                    synchronized (f.FlujoEscritura) {
-                        f.FlujoEscritura.writeUTF(mensaje);
-                        f.FlujoEscritura.flush();
+                    synchronized (f.flujoEscritura) {
+                        f.flujoEscritura.writeUTF(mensaje);
+                        f.flujoEscritura.flush();
                     }
-                } catch (IOException ioe) {
-                    System.out.println("Error: " + ioe);
+                } catch (IOException e) {
+                    System.out.println("[ERROR] Broadcast a " + u.getNombre() + ": " + e.getMessage());
                 }
             }
         }
     }
 
-    private static String getCartonString(int[][] carton) {
-        String cartonString = "carton:";
-        for (int i = 0; i < carton.length; i++) {
-            for (int j = 0; j < carton[0].length; j++) {
-                cartonString += String.valueOf(carton[i][j] + ",");
-            }
-            cartonString += ":";
-        }
-        return cartonString;
-    }
-
-    private void sendCarton(String name) {
-
-        synchronized (Servidor.usuarios) {
-            Enumeration e = Servidor.usuarios.elements();
-            while (e.hasMoreElements()) {
-                Usuario user = (Usuario) e.nextElement();
-                Flujo f = (Flujo) user.getFlujo();
-                if (user.getNombre().equals(name)) {
-
-                    synchronized (f.FlujoEscritura) {
-                        try {
-                            f.FlujoEscritura.writeUTF(getCartonString(user.getCarton()));
-                            f.FlujoEscritura.flush();
-                        } catch (IOException ex) {
-                            Logger.getLogger(Flujo.class.getName()).log(Level.SEVERE, null, ex);
-                        }
-
-                    }
-
-                }
-            }
-
-        }
-
-    }
-
-    private boolean comprobarCartones(int num) {
-        synchronized (Servidor.usuarios) {
-            Enumeration e = Servidor.usuarios.elements();
-            while (e.hasMoreElements()) {
-                Usuario user = (Usuario) e.nextElement();
-                Flujo f = (Flujo) user.getFlujo();
-                int [][] matrix = user.getCarton();
-                
-                try {
-                    synchronized (f.FlujoEscritura) {
-                        f.FlujoEscritura.writeUTF("Comprabando cartones");
-                        f.FlujoEscritura.flush();
-                    }
-                } catch (IOException ioe) {
-                    System.out.println("Error: " + ioe);
-                }
-            }
-        }
-        return false;
-    }
-
-    private void terminarBingo() {
-        throw new UnsupportedOperationException("Not supported yet."); //To change body of generated methods, choose Tools | Templates.
-    }
+    public String getNombre() { return nombre; }
+    public int[][] getCarton() { return carton; }
 }

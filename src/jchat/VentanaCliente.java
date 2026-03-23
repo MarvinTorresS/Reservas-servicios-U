@@ -1,23 +1,4 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
- */
 package jchat;
-
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.net.Socket;
-import java.net.UnknownHostException;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.Scanner;
-import java.util.Vector;
-import javax.swing.DefaultListModel;
-import javax.swing.JOptionPane;
-import javax.swing.table.DefaultTableModel;
 
 /**
  *
@@ -25,26 +6,26 @@ import javax.swing.table.DefaultTableModel;
  */
 public class VentanaCliente extends javax.swing.JFrame {
 
-    static Socket sfd = null;
-    static DataInputStream EntradaSocket;
-    static DataOutputStream SalidaSocket;
-    static HashSet<String> usersName;
-    static DefaultListModel listModel;
-    static DefaultTableModel tableModel;
-    static ArrayList numeros = new ArrayList();
-    static Vector nb = new Vector(75);
-    static boolean b=true;
+    // ── NUEVO: conexión y estado ──
+    private java.net.Socket socket;
+    private java.io.DataInputStream entrada;
+    private java.io.DataOutputStream salida;
+    private String miNombre;
+    private int[][] miCarton = null;
+    private final java.util.Set<Integer> numerosRecibidos =
+        java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private boolean cartonCargado = false;
+
+    private static final java.awt.Color COLOR_MARCADO = new java.awt.Color(52, 152, 219);
+    private static final java.awt.Color COLOR_LIBRE   = new java.awt.Color(46, 204, 113);
+    private static final java.awt.Color COLOR_ULTIMO  = new java.awt.Color(231, 76,  60);
+    private static final java.awt.Color COLOR_NORMAL  = new java.awt.Color(236, 240, 241);
     /**
      * Creates new form VentanaCliente
      */
     public VentanaCliente() {
-        this.usersName = new HashSet();
-        listModel = new DefaultListModel();
-        tableModel = new DefaultTableModel();
-
-        initComponents();
-        this.setLocationRelativeTo(null);
-
+    initComponents();
+    this.setLocationRelativeTo(null);
     }
 
     /**
@@ -122,7 +103,7 @@ public class VentanaCliente extends javax.swing.JFrame {
             }
         });
 
-        jButton1.setText("Pedir Carton");
+        jButton1.setText("! BINGO ¡");
         jButton1.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
                 jButton1ActionPerformed(evt);
@@ -178,148 +159,180 @@ public class VentanaCliente extends javax.swing.JFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnEnviarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEnviarActionPerformed
-        String texto = txtIngreso.getText();
-        txtIngreso.setText("");
-        try {
-            SalidaSocket.writeUTF(texto);
-            SalidaSocket.flush();
-        } catch (IOException ioe) {
-            System.out.println("Error: " + ioe);
-        }
+         enviarMensaje();
     }//GEN-LAST:event_btnEnviarActionPerformed
 
     private void txtIngresoKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtIngresoKeyPressed
-        if (evt.getKeyCode() == evt.VK_ENTER) {
-            String texto = txtIngreso.getText();
-            txtIngreso.setText("");
-            try {
-                SalidaSocket.writeUTF(texto);
-                SalidaSocket.flush();
-            } catch (IOException ioe) {
-                System.out.println("Error: " + ioe);
-            }
-        }
+        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_ENTER) enviarMensaje();
     }//GEN-LAST:event_txtIngresoKeyPressed
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
-        try {
-            SalidaSocket.writeUTF("carton");
-            SalidaSocket.flush();
-           
-        } catch (IOException ioe) {
-            System.out.println("Error: " + ioe);
-        }
+        declararBingo();
     }//GEN-LAST:event_jButton1ActionPerformed
 
+    private void enviarMensaje() {
+    String texto = txtIngreso.getText().trim();
+    if (texto.isEmpty()) return;
+    txtIngreso.setText("");
+    try { salida.writeUTF(texto); salida.flush(); }
+    catch (java.io.IOException e) { agregarChat("Error: " + e.getMessage()); }
+}
+
+    private void pedirCarton() {
+        try { salida.writeUTF("PEDIR_CARTON"); salida.flush(); }
+        catch (java.io.IOException e) { agregarChat("Error al pedir cartón: " + e.getMessage()); }
+    }
+
+    private void declararBingo() {
+        if (!cartonCargado) return;
+        try { salida.writeUTF("BINGO:" + miNombre); salida.flush(); }
+        catch (java.io.IOException e) { agregarChat("Error: " + e.getMessage()); }
+    }
+
+    
     /**
      * @param args the command line arguments
      */
-    public static void main(String args[]) {
+        public static void main(String args[]) {
+        java.awt.EventQueue.invokeLater(() -> new VentanaCliente().setVisible(true));
 
-        java.awt.EventQueue.invokeLater(new Runnable() {
-            public void run() {
-                new VentanaCliente().setVisible(true);
-            }
-        });
-        String nameInput = JOptionPane.showInputDialog("ingrese su nombre");
+        String nombre = javax.swing.JOptionPane.showInputDialog("Ingrese su nombre:");
+        if (nombre == null || nombre.trim().isEmpty()) System.exit(0);
 
-        //tablero.setModel(tableModel);
+        VentanaCliente vc = null;
+        // Esperar que la ventana esté lista
+        try { Thread.sleep(500); } catch (InterruptedException ignored) {}
+
         try {
-            sfd = new Socket("localhost", 8000);
+            java.net.Socket sfd = new java.net.Socket("localhost", 8000);
+            java.io.DataInputStream ent = new java.io.DataInputStream(
+                new java.io.BufferedInputStream(sfd.getInputStream()));
+            java.io.DataOutputStream sal = new java.io.DataOutputStream(
+                new java.io.BufferedOutputStream(sfd.getOutputStream()));
 
-            EntradaSocket = new DataInputStream(new BufferedInputStream(sfd.getInputStream()));
-            SalidaSocket = new DataOutputStream(new BufferedOutputStream(sfd.getOutputStream()));
+            sal.writeUTF(nombre.trim());
+            sal.flush();
 
-            SalidaSocket.writeUTF(nameInput);
-            SalidaSocket.flush();
-
-        } catch (UnknownHostException uhe) {
-            System.out.println("No se puede acceder al servidor.");
-            System.exit(1);
-        } catch (IOException ioe) {
-            System.out.println("Comunicación rechazada.");
-            System.exit(1);
-        }
-        while (true) {
-            try {
-                String linea = EntradaSocket.readUTF();
-                
-
-                if (linea.contains("carton")) {
-
-                    //  carton:5,28,43,47,71,:6,29,36,59,68,:1,26,34,57,70,:9,21,30,54,73,:13,18,44,53,67,:
-                    String[] filas = linea.split(":");
-                    for (int i = 1; i < filas.length; i++) {
-                        String[] nums = filas[i].split(",");
-
-                        for (int j = 0; j < nums.length; j++) {
-                           
-                            numeros.add(nums[j]);
-                        }
-                       
-                        // System.out.println(nums[i]);
-                    }
-
-                }else{
-                    jtextAreaMensajes.append(linea + "\n");
+            // Guardar en la instancia
+            for (java.awt.Window w : java.awt.Window.getWindows()) {
+                if (w instanceof VentanaCliente) {
+                    vc = (VentanaCliente) w;
+                    vc.socket  = sfd;
+                    vc.entrada = ent;
+                    vc.salida  = sal;
+                    vc.miNombre = nombre.trim();
+                    break;
                 }
-                
-                System.out.println();
-            
-//////                
-//                usersName.add(linea.split(" ")[0].replace(">", ""));
-//                listModel.removeAllElements();
-//                
-//               
-//                usersName.forEach((item) -> listModel.addElement(item));
-//              
-//                
-//                listaUsuarios.setModel(listModel);
-//
-                if (!numeros.isEmpty() && b ) {
-                    System.out.println("re model");
-                 b=false;
-                tablero.setModel(new javax.swing.table.DefaultTableModel(
-                        new Object[][]{
-                            {numeros.get(0), numeros.get(1), numeros.get(2), numeros.get(3), numeros.get(4)},
-                            {numeros.get(5), numeros.get(6), numeros.get(7), numeros.get(8), numeros.get(9)},
-                            {numeros.get(10), numeros.get(11), numeros.get(12), numeros.get(13), numeros.get(14)},
-                            {numeros.get(15), numeros.get(16), numeros.get(17), numeros.get(18), numeros.get(19)},
-                            {numeros.get(20), numeros.get(21), numeros.get(22), numeros.get(23), numeros.get(24)}
-                            
-                        },
-                        new String[]{
-                            "B", "I", "N", "G", "O"
-                        }
-                ));
-                }
-                 
-                   if (isNumeric(linea)) {
-                       int nr = Integer.parseInt(linea);
-                       nb.add(nr);
-                    if (nr > 0 && nr < 16) {
-                        tablero.getColumnModel().getColumn(0).setCellRenderer(new CustomRenderer(nr, nb));
-                    }
-                    if (nr > 15 && nr < 31) {
-                        tablero.getColumnModel().getColumn(1).setCellRenderer(new CustomRenderer(nr, nb));
-                    }
-                    if (nr > 30 && nr < 46) {
-                        tablero.getColumnModel().getColumn(2).setCellRenderer(new CustomRenderer(nr, nb));
-                    }
-                    if (nr > 45 && nr < 61) {
-                        tablero.getColumnModel().getColumn(3).setCellRenderer(new CustomRenderer(nr, nb));
-                    }
-                    if (nr > 60 && nr < 76) {
-                        tablero.getColumnModel().getColumn(4).setCellRenderer(new CustomRenderer(nr, nb));
-                    }
-                    tablero.repaint();
-                }
-                
-                   
-            } catch (IOException ioe) {
-                System.exit(1);
             }
+
+            if (vc == null) { System.out.println("Error: ventana no encontrada"); System.exit(1); }
+
+            final VentanaCliente ventana = vc;
+            new Thread(() -> ventana.escucharServidor(), "Listener").start();
+
+        } catch (java.io.IOException e) {
+            javax.swing.JOptionPane.showMessageDialog(null, "No se pudo conectar: " + e.getMessage());
+            System.exit(1);
         }
+    }
+        
+    private void escucharServidor() {
+    while (true) {
+        try {
+            String msg = entrada.readUTF();
+            if (msg.startsWith("CARTON:")) {
+                parsearYMostrarCarton(msg.substring(7));
+            } else if (msg.startsWith("NUMERO:")) {
+                int n = Integer.parseInt(msg.substring(7).trim());
+                procesarNumeroCantado(n);
+            } else if (msg.startsWith("GANADOR:")) {
+                mostrarGanador(msg.substring(8).trim());
+            } else if (msg.startsWith("MSG:")) {
+                agregarChat(msg.substring(4));
+            } else {
+                agregarChat(msg);
+            }
+        } catch (java.io.IOException e) {
+            agregarChat("Conexión perdida."); break;
+        }
+    }
+}
+
+private void parsearYMostrarCarton(String datos) {
+    String[] filas = datos.split("\\|");
+    if (filas.length != 5) return;
+    miCarton = new int[5][5];
+    Object[][] valores = new Object[5][5];
+    for (int i = 0; i < 5; i++) {
+        String[] cols = filas[i].split(",");
+        for (int j = 0; j < 5; j++) {
+            int num = Integer.parseInt(cols[j].trim());
+            miCarton[i][j] = num;
+            valores[i][j] = (num == 0) ? "★" : String.valueOf(num);
+        }
+    }
+    javax.swing.SwingUtilities.invokeLater(() -> {
+        tablero.setModel(new javax.swing.table.DefaultTableModel(
+            valores, new String[]{"B","I","N","G","O"}) {
+            @Override public boolean isCellEditable(int r, int c) { return false; }
+        });
+        aplicarRenderer();
+        cartonCargado = true;
+        agregarChat("¡Cartón recibido del servidor!");
+    });
+    }
+
+    private void procesarNumeroCantado(int numero) {
+        numerosRecibidos.add(numero);
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            tablero.repaint();
+            agregarChat("Número: " + letraDeNumero(numero) + "-" + numero);
+        });
+    }
+
+    private void mostrarGanador(String ganador) {
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            boolean soiYo = ganador.equals(miNombre);
+            javax.swing.JOptionPane.showMessageDialog(this,
+                soiYo ? "¡GANASTE!" : "Ganó: " + ganador,
+                "BINGO", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+            agregarChat("GANADOR: " + ganador);
+        });
+    }
+
+    private void aplicarRenderer() {
+        javax.swing.table.DefaultTableCellRenderer r = new javax.swing.table.DefaultTableCellRenderer() {
+            @Override
+            public java.awt.Component getTableCellRendererComponent(javax.swing.JTable t,
+                    Object val, boolean sel, boolean foc, int row, int col) {
+                super.getTableCellRendererComponent(t, val, sel, foc, row, col);
+                setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+                if (val == null) return this;
+                if ("★".equals(val.toString())) { setBackground(COLOR_LIBRE); setForeground(java.awt.Color.WHITE); return this; }
+                try {
+                    int num = Integer.parseInt(val.toString());
+                    boolean esUlt = !numerosRecibidos.isEmpty() &&
+                        numerosRecibidos.stream().reduce((a,b)->b).orElse(-1) == num;
+                    if (esUlt)                           { setBackground(COLOR_ULTIMO);  setForeground(java.awt.Color.WHITE); }
+                    else if (numerosRecibidos.contains(num)) { setBackground(COLOR_MARCADO); setForeground(java.awt.Color.WHITE); }
+                    else                                 { setBackground(COLOR_NORMAL);  setForeground(new java.awt.Color(52,73,94)); }
+                } catch (NumberFormatException ignored) {}
+                return this;
+            }
+        };
+        for (int c = 0; c < 5; c++) tablero.getColumnModel().getColumn(c).setCellRenderer(r);
+    }
+
+    private void agregarChat(String msg) {
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            jtextAreaMensajes.append(msg + "\n");
+            jtextAreaMensajes.setCaretPosition(jtextAreaMensajes.getDocument().getLength());
+        });
+    }
+
+    private String letraDeNumero(int n) {
+        if (n <= 15) return "B"; if (n <= 30) return "I";
+        if (n <= 45) return "N"; if (n <= 60) return "G"; return "O";
     }
     
     public static boolean isNumeric(String strNum) {
