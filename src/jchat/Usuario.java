@@ -1,24 +1,41 @@
 package jchat;
 
 /**
- * USUARIO - Modelo de datos de un jugador conectado
+ * USUARIO - Modelo de datos de un cliente conectado al auditorio
  *
- * Almacena la referencia al hilo de comunicación (Flujo),
- * el nombre del jugador y su cartón asignado por el servidor.
+ * Almacena la referencia al hilo de comunicación (HiloReserva),
+ * el ID del cliente y su rol en el sistema.
  */
 public class Usuario {
 
-    private final Flujo  flujo;
-    private final String nombre;
-    private final int[][] carton;
+    public enum Rol { CLIENTE, ADMIN }
 
-    public Usuario(Flujo flujo, String nombre, int[][] carton) {
-        this.flujo  = flujo;
-        this.nombre = nombre;
-        this.carton = carton;
+    private final HiloReserva hilo;
+    private final String      idCliente;
+    private final Rol         rol;
+
+    // ── Constructor ───────────────────────────────────────────────
+    public Usuario(HiloReserva hilo, String idCliente, Rol rol) {
+        this.hilo      = hilo;
+        this.idCliente = idCliente;
+        this.rol       = rol;
     }
 
-    public Flujo   getFlujo()  { return flujo;  }
-    public String  getNombre() { return nombre; }
-    public int[][] getCarton() { return carton; }
+    // Constructor simplificado (rol CLIENTE por defecto)
+    public Usuario(HiloReserva hilo, String idCliente) {
+        this(hilo, idCliente, Rol.CLIENTE);
+    }
+
+    // ── Getters ───────────────────────────────────────────────────
+    public HiloReserva getHilo()      { return hilo;      }
+    public String      getIdCliente() { return idCliente; }
+    public Rol         getRol()       { return rol;       }
+
+    // Alias para compatibilidad con código que llame getNombre()
+    public String getNombre() { return idCliente; }
+
+    @Override
+    public String toString() {
+        return "Usuario{id=" + idCliente + ", rol=" + rol + "}";
+    }
 }

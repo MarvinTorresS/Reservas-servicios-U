@@ -42,7 +42,7 @@ public class Reserva {
     private long tiempoExpiracion;     // Timestamp de expiración TTL
 
     // TTL por defecto: 30 segundos para pruebas (en producción sería minutos)
-    private static final long TTL_MS = 30_000;
+    private static final long TTL_MS = 2 * 60 * 1000;
 
     // Contador para generar IDs únicos
     private static int contadorId = 1;
