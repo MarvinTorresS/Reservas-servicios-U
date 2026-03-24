@@ -1,0 +1,12 @@
+[23/03/2026 19:29:42] [SISTEMA         ] [SISTEMA             ] Bitácora inicializada
+[23/03/2026 20:06:19] [SISTEMA         ] [SISTEMA             ] Bitácora inicializada
+[23/03/2026 20:06:19] [SISTEMA         ] [HiloTTL             ] Hilo de expiración iniciado (intervalo: 5s)
+[23/03/2026 20:06:35] [CONEXION        ] [pepe                ] Conectado con rol: CLIENTE
+[23/03/2026 20:06:41] [RESERVA_TEMPORAL] [pepe                ] Reserva temporal RSV-0001 | 2025-06-10 09:00 | 10 personas | NINGUNO | TTL: 119s
+[23/03/2026 20:06:54] [CONFIRMACION    ] [pepe                ] Reserva RSV-0001 confirmada | 2025-06-10 09:00
+[23/03/2026 20:08:53] [DESCONEXION     ] [pepe                ] Desconectado del sistema
+[23/03/2026 20:10:33] [SISTEMA         ] [SISTEMA             ] Bitácora inicializada
+[23/03/2026 20:10:33] [SISTEMA         ] [HiloTTL             ] Hilo de expiración iniciado (intervalo: 5s)
+[23/03/2026 20:11:01] [CONEXION        ] [pepe                ] Conectado con rol: CLIENTE
+[23/03/2026 20:11:19] [RESERVA_TEMPORAL] [pepe                ] Reserva temporal RSV-0001 | 2025-06-10 02:00 | 10 personas | MICROFONO | TTL: 119s
+[23/03/2026 20:11:28] [CONFIRMACION    ] [pepe                ] Reserva RSV-0001 confirmada | 2025-06-10 02:00

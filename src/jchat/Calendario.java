@@ -124,4 +124,13 @@ public class Calendario {
     public String toString() {
         return "Calendario{franjas=" + franjas.size() + "}";
     }
+    // ── Obtener todas las reservas (para la vista del admin) ──────
+public java.util.List<Reserva> getTodasLasReservas() {
+    gestor.lockLecturaCalendario().lock();
+    try {
+        return new java.util.ArrayList<>(franjas.values());
+    } finally {
+        gestor.lockLecturaCalendario().unlock();
+    }
+}
 }
